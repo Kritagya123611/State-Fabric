@@ -10,14 +10,17 @@ export class TerraformService {
     }
 
     // A generic executor that streams terminal output back to Node
-    private async runCommand(args: string[]): Promise<void> {
+private async runCommand(args: string[]): Promise<void> {
         return new Promise((resolve, reject) => {
             console.log(`\n⚙️  Running: terraform ${args.join(' ')}`);
             
+            // 🛠️ THE FIX IS HERE 🛠️
+            // This forces Node to use cmd.exe on Windows, and standard execution on Mac/Linux,
+            // bypassing the Git Bash /bin/sh confusion.
             const tfProcess = spawn('terraform', args, {
                 cwd: this.terraformDirectory,
-                env: process.env, // 🔥 This automatically passes your AWS keys from .env!
-                shell: true
+                env: process.env, 
+                shell: process.platform === 'win32' ? 'cmd.exe' : false 
             });
 
             // Stream standard output (the green text)
@@ -36,6 +39,12 @@ export class TerraformService {
                 } else {
                     reject(new Error(`Terraform failed with exit code ${code}`));
                 }
+            });
+            
+            // Catch if Terraform CLI isn't installed or path is wrong
+            tfProcess.on('error', (err) => {
+                console.error(`\n🚨 Failed to start Terraform process: ${err.message}`);
+                reject(err);
             });
         });
     }
