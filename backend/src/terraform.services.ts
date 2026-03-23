@@ -14,13 +14,14 @@ private async runCommand(args: string[]): Promise<void> {
         return new Promise((resolve, reject) => {
             console.log(`\n⚙️  Running: terraform ${args.join(' ')}`);
             
-            // 🛠️ THE FIX IS HERE 🛠️
-            // This forces Node to use cmd.exe on Windows, and standard execution on Mac/Linux,
-            // bypassing the Git Bash /bin/sh confusion.
-            const tfProcess = spawn('terraform', args, {
+            // 🔨 THE SLEDGEHAMMER FIX
+            // Replace the string below with the exact output you got from `which terraform`
+            const terraformExecutablePath = '/usr/bin/terraform'; // <--- PASTE YOUR PATH HERE
+            
+            const tfProcess = spawn(terraformExecutablePath, args, {
                 cwd: this.terraformDirectory,
                 env: process.env, 
-                shell: process.platform === 'win32' ? 'cmd.exe' : false 
+                shell: false // Keep this false since we are using the absolute Linux path
             });
 
             // Stream standard output (the green text)
@@ -48,7 +49,6 @@ private async runCommand(args: string[]): Promise<void> {
             });
         });
     }
-
     // The main sequence triggered by the webhook
     public async deploy() {
         try {
