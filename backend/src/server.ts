@@ -27,36 +27,45 @@ const webhooks = new Webhooks({
 const terraform = new TerraformService('../terraform-projects/environments/dev'); 
 
 // Listen for the 'push' event
+// Listen for the 'push' event
 webhooks.on('push', async ({ id, name, payload }) => {
   const repoName = payload.repository.name;
   const owner = payload.repository.owner.login;
   const branch = payload.ref.replace('refs/heads/', '');
-  const commitSha = payload.after; // The SHA of the latest commit
+  const commitSha = payload.after; 
+
+  // 🌟 NEW: Extract the Team/Tenant Name from the Commit Message
+  const commitMessage = payload.head_commit?.message?.toLowerCase() || "";
+  const match = commitMessage.match(/\[(.*?)\]/);
+  // If they used brackets like [fraud-team], use that. Otherwise, fallback to "default-team"
+  const tenantName = match ? match[1].replace(/\s+/g, '-') : "default-team";
 
   console.log(`\n [Push Event ID: ${id}]`);
   console.log(`Repository: ${owner}/${repoName}`);
   console.log(`Branch: ${branch}`);
+  console.log(`Commit Message: "${commitMessage}"`);
 
   if (branch === 'main' || branch === 'master') {
+    console.log(`🎟️ IT Request Approved: Provisioning workspace for tenant: ${tenantName}`);
     console.log(`Triggering StateFabric execution for commit: ${commitSha}...`);
 
     try {
-      // 3. EXECUTION LOGIC STARTS HERE
-      
-      // Step A: Tell GitHub UI we are working on it (Yellow Circle)
-      await github.setCommitStatus(owner, repoName, commitSha, 'pending', 'Provisioning AWS ML workspace...');
+      await github.setCommitStatus(owner, repoName, commitSha, 'pending', `Provisioning AWS workspace for ${tenantName}...`);
 
-      // Step B: Run the Terraform commands in the terminal
+      // 🌟 NEW: Pass the team name to Terraform via Environment Variables
+      // Because your spawn command uses process.env, Terraform will automatically catch TF_VAR_tenant_name
+      process.env.TF_VAR_tenant_name = tenantName;
+
+      // Run Terraform
       const isSuccess = await terraform.deploy();
 
-      // Step C: Report the results back to GitHub
       if (isSuccess) {
-        await github.setCommitStatus(owner, repoName, commitSha, 'success', 'Infrastructure Deployed!');
+        await github.setCommitStatus(owner, repoName, commitSha, 'success', 'Workspace Deployed!');
         await github.createCommitComment(
           owner, 
           repoName, 
           commitSha, 
-          `✅ **StateFabric**: Infrastructure successfully provisioned on AWS.`
+          `✅ **StateFabric IDP**: Secure Data Workspace successfully provisioned for **${tenantName}**.\n\nIncludes: Isolated S3 Data Lake, AWS Glue Catalog, and strict IAM Developer Role.`
         );
       } else {
         await github.setCommitStatus(owner, repoName, commitSha, 'failure', 'Terraform apply failed.');
@@ -64,17 +73,16 @@ webhooks.on('push', async ({ id, name, payload }) => {
           owner, 
           repoName, 
           commitSha, 
-          `❌ **StateFabric**: Pipeline failed. Check the Node.js server logs for details.`
+          `❌ **StateFabric IDP**: Pipeline failed to provision workspace for ${tenantName}. Check Node.js logs.`
         );
       }
 
     } catch (error) {
       console.error(`Failed to process webhook:`, error);
-      // Failsafe: if the Node code itself crashes, tell GitHub it failed
       await github.setCommitStatus(owner, repoName, commitSha, 'failure', 'Internal Server Error in Control Plane.');
     }
   } else {
-    console.log(`⏭Ignoring push to branch '${branch}'. StateFabric only watches main.`);
+    console.log(`⏭Ignoring push to branch '${branch}'.`);
   }
 });
 
