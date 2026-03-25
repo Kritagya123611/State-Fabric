@@ -9,7 +9,6 @@ terraform {
 
 provider "aws" {}
 
-# 1. The Variable: Node.js passes the name of the new developer/team
 variable "tenant_name" {
   type        = string
   description = "The name of the new data team (e.g., 'fraud-detection-team')"
@@ -22,13 +21,10 @@ resource "aws_s3_bucket" "tenant_workspace" {
   force_destroy = true 
 }
 
-# 3. The Isolated Database Schema for this specific team
 resource "aws_glue_catalog_database" "tenant_db" {
   name = "db_${replace(var.tenant_name, "-", "_")}"
 }
 
-# 4. 🛡️ THE ENTERPRISE FEATURE: A strict IAM Role for the Developer
-# This proves to your professor that you understand Enterprise Security
 resource "aws_iam_role" "developer_role" {
   name = "role-${var.tenant_name}-data-scientist"
 
